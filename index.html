@@ -126,8 +126,20 @@
         <div><label>Rendimiento (unidades)</label><input type="number" id="ed-rendimiento" placeholder="24"></div>
       </div>
 
-      <h3>Ingredientes (en gramos)</h3>
-      <div id="ed-lista-ing"></div>
+      <div class="row" style="align-items:flex-end; margin-top:12px;">
+        <div style="flex:1.4;">
+          <label style="margin-top:0;">Cargar receta en:</label>
+          <select id="ed-modo" onchange="cambiarModoCarga()">
+            <option value="gramos">Gramos (cantidades reales)</option>
+            <option value="porcentaje">Porcentajes panaderos (%)</option>
+          </select>
+        </div>
+        <div id="caja-base-gr" class="hidden" style="flex:1;">
+          <label style="margin-top:0;">Harina base (g)</label>
+          <input type="number" id="ed-base-gr" value="1000">
+        </div>
+      </div>
+      <div id="ed-lista-ing" style="margin-top:8px;"></div>
       <button class="btn btn-sec btn-sm" onclick="agregarFilaIngrediente()" style="margin-bottom:12px;">+ Agregar ingrediente</button>
 
       <label>Parámetros de Control (T° masa, tiempos fermentación, vueltas)</label>
@@ -269,7 +281,7 @@
   function renderIngredientesDetalle() {
     let ings = [];
     try { ings = JSON.parse(recetaActual.Ingredientes_JSON || '[]'); } catch(e) {}
-    const totalHarina = ings.filter(i => i.esHarina).reduce((acc, i) => acc + Number(i.gramos), 0) || (ings[0] ? Number(ings[0].gramos) : 100);
+    const totalHarina = ings.filter(i => i.esHarina || /harina|almid[oó]n|f[eé]cula/i.test(i.nombre)).reduce((acc, i) => acc + Number(i.gramos), 0) || (ings[0] ? Number(ings[0].gramos) : 100);
     
     const cont = document.getElementById('det-ingredientes');
     cont.innerHTML = '';
@@ -331,6 +343,14 @@
     }
   }
 
+  function cambiarModoCarga() {
+    const modo = document.getElementById('ed-modo').value;
+    document.getElementById('caja-base-gr').classList.toggle('hidden', modo !== 'porcentaje');
+    document.querySelectorAll('.ing-gr').forEach(inp => {
+      inp.placeholder = modo === 'porcentaje' ? '%' : 'Gramos';
+    });
+  }
+
   function abrirEditorReceta(receta, esClon = false) {
     document.getElementById('tab-recetas').classList.add('hidden');
     document.getElementById('vista-detalle').classList.add('hidden');
@@ -345,38 +365,44 @@
     document.getElementById('ed-metodo').value = receta ? receta.Metodo_Pasos : '';
     document.getElementById('ed-notas').value = receta ? receta.Notas_Prueba : '';
 
+    document.getElementById('ed-modo').value = 'gramos';
+    cambiarModoCarga();
+
     const cont = document.getElementById('ed-lista-ing');
     cont.innerHTML = '';
-    const ings = receta ? JSON.parse(receta.Ingredientes_JSON || '[]') : [{ nombre: '', gramos: '', esHarina: true }];
-    ings.forEach(i => agregarFilaIngrediente(i.nombre, i.gramos, i.esHarina));
+    const ings = receta ? JSON.parse(receta.Ingredientes_JSON || '[]') : [{ nombre: '', gramos: '' }];
+    ings.forEach(i => agregarFilaIngrediente(i.nombre, i.gramos));
   }
 
   function editarActual() { abrirEditorReceta(recetaActual, false); }
   function clonarActual() { abrirEditorReceta(recetaActual, true); }
 
-  function agregarFilaIngrediente(nombre = '', gramos = '', esHarina = false) {
+  function agregarFilaIngrediente(nombre = '', gramos = '') {
     const cont = document.getElementById('ed-lista-ing');
+    const modo = document.getElementById('ed-modo').value;
     const div = document.createElement('div');
     div.className = 'row';
     div.style.alignItems = 'center';
     div.innerHTML = `
-      <div style="flex:2;"><input type="text" class="ing-nom" placeholder="Ingrediente" value="${nombre}"></div>
-      <div style="flex:1;"><input type="number" step="0.1" class="ing-gr" placeholder="Gramos" value="${gramos}"></div>
-      <div style="flex:0.8; font-size:0.75rem; text-align:center;">
-        <input type="checkbox" class="ing-har" ${esHarina ? 'checked' : ''} style="width:auto; margin:0;"><br>Harina
-      </div>
+      <div style="flex:2.2;"><input type="text" class="ing-nom" placeholder="Ingrediente" value="${nombre}"></div>
+      <div style="flex:1;"><input type="number" step="0.1" class="ing-gr" placeholder="${modo === 'porcentaje' ? '%' : 'Gramos'}" value="${gramos}"></div>
     `;
     cont.appendChild(div);
   }
 
   async function guardarReceta() {
+    const modo = document.getElementById('ed-modo').value;
+    const baseGr = Number(document.getElementById('ed-base-gr').value) || 1000;
     const filas = document.querySelectorAll('#ed-lista-ing .row');
     const ings = [];
     filas.forEach(f => {
       const nom = f.querySelector('.ing-nom').value.trim();
-      const gr = f.querySelector('.ing-gr').value;
-      const har = f.querySelector('.ing-har').checked;
-      if (nom && gr) ings.push({ nombre: nom, gramos: Number(gr), esHarina: har });
+      const val = Number(f.querySelector('.ing-gr').value);
+      if (nom && val) {
+        const grReales = modo === 'porcentaje' ? Number(((val / 100) * baseGr).toFixed(1)) : val;
+        const esBase = /harina|almid[oó]n|f[eé]cula/i.test(nom);
+        ings.push({ nombre: nom, gramos: grReales, esHarina: esBase });
+      }
     });
 
     const record = {
