@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#0f172a">
+  <title>Recetario Técnico Pro</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-alt: #273549;
+      --accent: #f59e0b;
+      --accent-hover: #d97706;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --border: #334155;
+      --ok: #10b981;
+      --warn: #ef4444;
+    }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding-bottom: 80px; }
+    header { background: var(--card); padding: 14px 16px; border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 20; display: flex; justify-content: space-between; align-items: center; }
+    header h1 { margin: 0; font-size: 1.1rem; color: var(--accent); display: flex; align-items: center; gap: 8px; }
+    .sync-btn { background: transparent; border: 1px solid var(--border); color: var(--text); padding: 6px 10px; border-radius: 8px; font-size: 0.8rem; cursor: pointer; }
+    .container { padding: 14px; max-width: 600px; margin: 0 auto; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-bottom: 14px; }
+    .card h2, .card h3 { margin-top: 0; font-size: 1rem; color: var(--accent); }
+    input, select, textarea { width: 100%; background: var(--bg); border: 1px solid var(--border); color: var(--text); padding: 10px; border-radius: 8px; font-size: 0.95rem; margin-bottom: 10px; }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); }
+    label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 4px; }
+    .row { display: flex; gap: 8px; }
+    .row > div { flex: 1; }
+    .btn { background: var(--accent); color: #0f172a; font-weight: 700; border: none; padding: 12px; border-radius: 10px; width: 100%; font-size: 0.95rem; cursor: pointer; margin-top: 4px; }
+    .btn-sec { background: var(--card-alt); color: var(--text); border: 1px solid var(--border); }
+    .btn-sm { padding: 6px 10px; font-size: 0.8rem; width: auto; }
+    .badge { background: rgba(245, 158, 11, 0.15); color: var(--accent); padding: 3px 8px; border-radius: 99px; font-size: 0.75rem; font-weight: 600; }
+    .alert-box { background: rgba(245, 158, 11, 0.12); border-left: 4px solid var(--accent); padding: 10px 12px; border-radius: 6px; font-size: 0.85rem; margin-bottom: 12px; line-height: 1.4; }
+    .warn-box { background: rgba(239, 68, 68, 0.12); border-left: 4px solid var(--warn); }
+    .ing-item { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--border); gap: 8px; }
+    .ing-item:last-child { border-bottom: none; }
+    .ing-check { width: 22px; height: 22px; accent-color: var(--accent); margin: 0; }
+    .ing-grams { font-weight: 700; color: var(--accent); cursor: pointer; text-decoration: underline dotted; }
+    .cost-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; background: var(--bg); padding: 10px; border-radius: 8px; margin: 10px 0; }
+    .cost-val { font-size: 1.1rem; font-weight: 700; color: var(--ok); }
+    .nav { position: fixed; bottom: 0; left: 0; right: 0; background: var(--card); border-top: 1px solid var(--border); display: flex; justify-content: space-around; padding: 8px 0; z-index: 30; }
+    .nav button { background: none; border: none; color: var(--muted); font-size: 0.8rem; display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; }
+    .nav button.active { color: var(--accent); font-weight: 700; }
+    .hidden { display: none; }
+    .recipe-card { cursor: pointer; transition: transform 0.1s; }
+    .recipe-card:active { transform: scale(0.99); }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>🥖 Recetario Técnico</h1>
+  <button class="sync-btn" onclick="cargarDatos()">↻ Sincronizar</button>
+</header>
+
+<div class="container">
+  <div id="tab-recetas">
+    <div class="row" style="margin-bottom: 10px;">
+      <input type="text" id="buscador" placeholder="Buscar receta o versión..." oninput="renderRecetas()" style="margin:0;">
+      <button class="btn btn-sm" onclick="abrirEditorReceta(null)">+ Nueva</button>
+    </div>
+    <div id="lista-recetas"></div>
+  </div>
+
+  <div id="vista-detalle" class="hidden">
+    <button class="btn btn-sec btn-sm" onclick="volverListado()" style="margin-bottom:10px;">← Volver</button>
+    
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h2 id="det-nombre" style="margin:0;"></h2>
+        <span class="badge" id="det-version"></span>
+      </div>
+      <p style="font-size:0.8rem; color:var(--muted); margin:6px 0 12px;">Tocá los gramos de cualquier ingrediente para escalar toda la receta.</p>
+
+      <label>Condición de Entorno / Altitud (Recordatorio Técnico):</label>
+      <select id="sel-entorno" onchange="mostrarCriterioEntorno()">
+        <option value="reyes">Valle / San Salvador - Reyes (~1.250 m s. n. m.)</option>
+        <option value="quiaca">Puna / La Quiaca (~3.450 m s. n. m. - Seco)</option>
+        <option value="calor">Día Caluroso (+26°C - Control laminados)</option>
+        <option value="frio">Frío Intenso (-12°C - Plasticidad grasas)</option>
+      </select>
+      <div id="box-criterio" class="alert-box"></div>
+
+      <div id="det-ingredientes"></div>
+
+      <div id="alerta-composicion" class="alert-box warn-box hidden"></div>
+      <div class="cost-grid">
+        <div><label>Costo Tanda</label><div class="cost-val" id="det-costo-total">$0</div></div>
+        <div><label>Rendimiento</label><div class="cost-val" id="det-rendimiento" style="color:var(--text);">0 un.</div></div>
+        <div><label>Costo / Un.</label><div class="cost-val" id="det-costo-unit">$0</div></div>
+      </div>
+
+      <div class="row">
+        <button class="btn btn-sec" onclick="editarActual()">✏️ Editar</button>
+        <button class="btn" onclick="clonarActual()">📋 Clonar Prueba</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Parámetros de Proceso y Método</h3>
+      <p style="font-size:0.85rem; white-space:pre-line;" id="det-parametros"></p>
+      <hr style="border:0; border-top:1px solid var(--border); margin:10px 0;">
+      <h3>Paso a Paso</h3>
+      <p style="font-size:0.9rem; white-space:pre-line;" id="det-metodo"></p>
+      <hr style="border:0; border-top:1px solid var(--border); margin:10px 0;">
+      <h3>Diagnóstico y Notas de Prueba</h3>
+      <p style="font-size:0.85rem; color:var(--accent); white-space:pre-line;" id="det-notas"></p>
+    </div>
+  </div>
+
+  <div id="vista-editor" class="hidden">
+    <button class="btn btn-sec btn-sm" onclick="volverListado()" style="margin-bottom:10px;">← Cancelar</button>
+    <div class="card">
+      <h2 id="ed-titulo">Nueva Receta</h2>
+      <input type="hidden" id="ed-id">
+      <label>Nombre de la preparación</label>
+      <input type="text" id="ed-nombre" placeholder="Ej: Medialunas de manteca">
+      <div class="row">
+        <div><label>Versión / Prueba</label><input type="text" id="ed-version" placeholder="v1 - Base"></div>
+        <div><label>Rendimiento (unidades)</label><input type="number" id="ed-rendimiento" placeholder="24"></div>
+      </div>
+
+      <h3>Ingredientes (en gramos)</h3>
+      <div id="ed-lista-ing"></div>
+      <button class="btn btn-sec btn-sm" onclick="agregarFilaIngrediente()" style="margin-bottom:12px;">+ Agregar ingrediente</button>
+
+      <label>Parámetros de Control (T° masa, tiempos fermentación, vueltas)</label>
+      <textarea id="ed-parametros" rows="3" placeholder="Ej: T° final masa 24°C. 1 vuelta doble + 1 simple. Fermentación 90 min a 25°C. Horno 190°C con vapor."></textarea>
+
+      <label>Método (Paso a paso)</label>
+      <textarea id="ed-metodo" rows="4" placeholder="1. Amasar hasta desarrollar gluten..."></textarea>
+
+      <label>Notas de prueba / Ajustes realizados</label>
+      <textarea id="ed-notas" rows="3" placeholder="Ej: En La Quiaca bajé 25% levadura y subí 3% agua..."></textarea>
+
+      <button class="btn" onclick="guardarReceta()">💾 Guardar en Google Sheets</button>
+    </div>
+  </div>
+
+  <div id="tab-insumos" class="hidden">
+    <div class="card">
+      <h2>Cargar / Actualizar Insumo</h2>
+      <div class="row">
+        <div><label>Insumo base</label><input type="text" id="ins-nombre" placeholder="Ej: Manteca / Harina 0000"></div>
+        <div><label>Marca</label><input type="text" id="ins-marca" placeholder="Ej: Tonadita / Chacabuco"></div>
+      </div>
+      <div class="row">
+        <div><label>Proveedor / Lugar</label><input type="text" id="ins-prov" placeholder="Ej: Distribuidora Norte"></div>
+        <div><label>Estado</label>
+          <select id="ins-activo"><option value="SI">Activo (usar en costos)</option><option value="NO">Alternativo</option></select>
+        </div>
+      </div>
+      <div class="row">
+        <div><label>Gramos paquete</label><input type="number" id="ins-gramos" placeholder="1000"></div>
+        <div><label>Precio paquete ($)</label><input type="number" id="ins-precio" placeholder="2500"></div>
+      </div>
+      <div class="row">
+        <div><label>% Materia Grasa (etiqueta)</label><input type="number" step="0.1" id="ins-grasa" placeholder="Ej: 82"></div>
+        <div><label>% Proteínas (etiqueta)</label><input type="number" step="0.1" id="ins-prot" placeholder="Ej: 11"></div>
+      </div>
+      <label>Notas técnicas de etiqueta</label>
+      <input type="text" id="ins-notas" placeholder="Ej: Punto fusión alto, ideal hojaldre">
+      <button class="btn" onclick="guardarInsumo()">💾 Guardar Insumo</button>
+    </div>
+    <div id="lista-insumos"></div>
+  </div>
+</div>
+
+<nav class="nav">
+  <button id="nav-recetas" class="active" onclick="cambiarTab('recetas')">📖 Recetas</button>
+  <button id="nav-insumos" onclick="cambiarTab('insumos')">🏷️ Insumos y Precios</button>
+</nav>
+
+<script>
+  const API_URL = 'https://script.google.com/macros/s/AKfycbyGHalxkozvnGnttq2MmGbXJjeNtnDwllAEA_vDTOY3yEef80cKKEQqi8KkPEI_H5ZVGQ/exec';
+
+  let state = { insumos: [], recetas: [], criterios: [] };
+  let recetaActual = null;
+  let factorEscala = 1;
+
+  const CRITERIOS_DEFAULT = {
+    reyes: "📍 Valle / Reyes (~1.250 m): Condición base estándar. Controlar humedad ambiente en días de lluvia (puede requerir 1-2% menos de agua).",
+    quiaca: "🏔️ Alta Altitud - La Quiaca (~3.450 m): Menor presión y aire muy seco. Recomendación: Reducir levadura 20-30% (evita sobreexpansión y colapso), aumentar hidratación 2-5%, bajar ligeramente azúcar/grasa en masas pesadas y subir horno +10°C para fijar miga rápido.",
+    calor: "☀️ Calor (+26°C): Usar agua helada para frenar fricción. En laminados, reducir descansos a temperatura ambiente y enfriar pastón entre vueltas para que la grasa no se funda en la masa.",
+    frio: "❄️ Frío Intenso (-12°C): Las materias grasas cristalizan y quiebran el empaste. Atemperar manteca/margarina a 14-16°C y golpear suavemente antes de laminar."
+  };
+
+  window.onload = () => {
+    const local = localStorage.getItem('recetario_cache');
+    if (local) { state = JSON.parse(local); renderRecetas(); renderInsumos(); }
+    cargarDatos();
+  };
+
+  async function cargarDatos() {
+    if (API_URL.includes('PEGA_AQUI')) return;
+    try {
+      const res = await fetch(API_URL);
+      const data = await res.json();
+      state = data;
+      localStorage.setItem('recetario_cache', JSON.stringify(state));
+      renderRecetas();
+      renderInsumos();
+    } catch (e) { console.log("Modo offline activo"); }
+  }
+
+  function cambiarTab(tab) {
+    document.getElementById('tab-recetas').classList.toggle('hidden', tab !== 'recetas');
+    document.getElementById('tab-insumos').classList.toggle('hidden', tab !== 'insumos');
+    document.getElementById('vista-detalle').classList.add('hidden');
+    document.getElementById('vista-editor').classList.add('hidden');
+    document.getElementById('nav-recetas').classList.toggle('active', tab === 'recetas');
+    document.getElementById('nav-insumos').classList.toggle('active', tab === 'insumos');
+  }
+
+  function volverListado() { cambiarTab('recetas'); }
+
+  function renderRecetas() {
+    const q = document.getElementById('buscador').value.toLowerCase();
+    const cont = document.getElementById('lista-recetas');
+    cont.innerHTML = '';
+    const filtradas = state.recetas.filter(r => (r.Nombre + ' ' + r.Version).toLowerCase().includes(q));
+    if (!filtradas.length) {
+      cont.innerHTML = '<div class="card"><p style="color:var(--muted); margin:0;">No hay recetas cargadas aún. Tocá "+ Nueva" para crear la primera.</p></div>';
+      return;
+    }
+    filtradas.forEach(r => {
+      const div = document.createElement('div');
+      div.className = 'card recipe-card';
+      div.innerHTML = `<div style="display:flex; justify-content:space-between; align-items:center;">
+        <strong>${r.Nombre}</strong><span class="badge">${r.Version || 'v1'}</span>
+      </div>
+      <div style="font-size:0.8rem; color:var(--muted); margin-top:6px;">Rinde: ${r.Rendimiento_Unidades || '-'} un.</div>`;
+      div.onclick = () => verReceta(r);
+      cont.appendChild(div);
+    });
+  }
+
+  function verReceta(r) {
+    recetaActual = r;
+    factorEscala = 1;
+    document.getElementById('tab-recetas').classList.add('hidden');
+    document.getElementById('vista-editor').classList.add('hidden');
+    document.getElementById('vista-detalle').classList.remove('hidden');
+    document.getElementById('det-nombre').innerText = r.Nombre;
+    document.getElementById('det-version').innerText = r.Version || 'v1';
+    document.getElementById('det-parametros').innerText = r.Parametros_Proceso || 'Sin parámetros registrados.';
+    document.getElementById('det-metodo').innerText = r.Metodo_Pasos || 'Sin pasos cargados.';
+    document.getElementById('det-notas').innerText = r.Notas_Prueba || 'Sin notas de prueba.';
+    mostrarCriterioEntorno();
+    renderIngredientesDetalle();
+  }
+
+  function mostrarCriterioEntorno() {
+    const val = document.getElementById('sel-entorno').value;
+    document.getElementById('box-criterio').innerText = CRITERIOS_DEFAULT[val];
+  }
+
+  function obtenerInsumoActivo(nombreInsumo) {
+    const matches = state.insumos.filter(i => i.Insumo.toLowerCase() === nombreInsumo.toLowerCase());
+    return matches.find(m => String(m.Activo).toUpperCase() === 'SI') || matches[0] || null;
+  }
+
+  function renderIngredientesDetalle() {
+    let ings = [];
+    try { ings = JSON.parse(recetaActual.Ingredientes_JSON || '[]'); } catch(e) {}
+    const totalHarina = ings.filter(i => i.esHarina).reduce((acc, i) => acc + Number(i.gramos), 0) || (ings[0] ? Number(ings[0].gramos) : 100);
+    
+    const cont = document.getElementById('det-ingredientes');
+    cont.innerHTML = '';
+    let costoTotal = 0;
+    let alertasComposicion = [];
+
+    ings.forEach((ing, idx) => {
+      const gramosEscalados = Math.round(Number(ing.gramos) * factorEscala * 10) / 10;
+      const pctPanadero = Math.round((Number(ing.gramos) / totalHarina) * 1000) / 10;
+      const insumoDB = obtenerInsumoActivo(ing.nombre);
+      
+      let infoMarca = '';
+      if (insumoDB) {
+        const costoGramo = Number(insumoDB.Precio_Paquete) / Number(insumoDB.Gramos_Paquete || 1);
+        costoTotal += costoGramo * gramosEscalados;
+        infoMarca = `<div style="font-size:0.75rem; color:var(--muted);">${insumoDB.Marca} (${insumoDB.Proveedor}) ${insumoDB.Pct_Grasa ? '• Grasa: '+insumoDB.Pct_Grasa+'%' : ''} ${insumoDB.Pct_Proteina ? '• Prot: '+insumoDB.Pct_Proteina+'%' : ''}</div>`;
+        if (insumoDB.Pct_Grasa && Number(insumoDB.Pct_Grasa) < 80) {
+          alertasComposicion.push(`⚠️ ${insumoDB.Insumo} (${insumoDB.Marca}) tiene ${insumoDB.Pct_Grasa}% de grasa: aporta mayor proporción de agua libre que una manteca estándar (82-84%).`);
+        }
+      }
+
+      const row = document.createElement('div');
+      row.className = 'ing-item';
+      row.innerHTML = `
+        <input type="checkbox" class="ing-check">
+        <div style="flex:1;">
+          <div><strong>${ing.nombre}</strong></div>
+          ${infoMarca}
+        </div>
+        <div style="text-align:right;">
+          <span class="ing-grams" onclick="escalarPor(${idx})">${gramosEscalados} g</span>
+          <div style="font-size:0.75rem; color:var(--muted);">${pctPanadero}%</div>
+        </div>
+      `;
+      cont.appendChild(row);
+    });
+
+    const alertaBox = document.getElementById('alerta-composicion');
+    if (alertasComposicion.length) {
+      alertaBox.innerHTML = alertasComposicion.join('<br>');
+      alertaBox.classList.remove('hidden');
+    } else {
+      alertaBox.classList.add('hidden');
+    }
+
+    const rendEscalado = Math.round((Number(recetaActual.Rendimiento_Unidades || 1) * factorEscala) * 10) / 10;
+    document.getElementById('det-costo-total').innerText = '$' + Math.round(costoTotal).toLocaleString('es-AR');
+    document.getElementById('det-rendimiento').innerText = rendEscalado + ' un.';
+    document.getElementById('det-costo-unit').innerText = '$' + Math.round(costoTotal / (rendEscalado || 1)).toLocaleString('es-AR');
+  }
+
+  function escalarPor(idx) {
+    const ings = JSON.parse(recetaActual.Ingredientes_JSON || '[]');
+    const ing = ings[idx];
+    const nuevoValor = prompt(`¿Cuántos gramos disponibles tenés de "${ing.nombre}"? (Base: ${ing.gramos} g)`, ing.gramos);
+    if (nuevoValor && !isNaN(nuevoValor) && Number(nuevoValor) > 0) {
+      factorEscala = Number(nuevoValor) / Number(ing.gramos);
+      renderIngredientesDetalle();
+    }
+  }
+
+  function abrirEditorReceta(receta, esClon = false) {
+    document.getElementById('tab-recetas').classList.add('hidden');
+    document.getElementById('vista-detalle').classList.add('hidden');
+    document.getElementById('vista-editor').classList.remove('hidden');
+
+    document.getElementById('ed-titulo').innerText = esClon ? 'Clonar para Nueva Prueba' : (receta ? 'Editar Receta' : 'Nueva Receta');
+    document.getElementById('ed-id').value = (receta && !esClon) ? receta.ID : 'REC-' + Date.now();
+    document.getElementById('ed-nombre').value = receta ? receta.Nombre : '';
+    document.getElementById('ed-version').value = receta ? (esClon ? receta.Version + ' (copia)' : receta.Version) : 'v1';
+    document.getElementById('ed-rendimiento').value = receta ? receta.Rendimiento_Unidades : '';
+    document.getElementById('ed-parametros').value = receta ? receta.Parametros_Proceso : '';
+    document.getElementById('ed-metodo').value = receta ? receta.Metodo_Pasos : '';
+    document.getElementById('ed-notas').value = receta ? receta.Notas_Prueba : '';
+
+    const cont = document.getElementById('ed-lista-ing');
+    cont.innerHTML = '';
+    const ings = receta ? JSON.parse(receta.Ingredientes_JSON || '[]') : [{ nombre: '', gramos: '', esHarina: true }];
+    ings.forEach(i => agregarFilaIngrediente(i.nombre, i.gramos, i.esHarina));
+  }
+
+  function editarActual() { abrirEditorReceta(recetaActual, false); }
+  function clonarActual() { abrirEditorReceta(recetaActual, true); }
+
+  function agregarFilaIngrediente(nombre = '', gramos = '', esHarina = false) {
+    const cont = document.getElementById('ed-lista-ing');
+    const div = document.createElement('div');
+    div.className = 'row';
+    div.style.alignItems = 'center';
+    div.innerHTML = `
+      <div style="flex:2;"><input type="text" class="ing-nom" placeholder="Ingrediente" value="${nombre}"></div>
+      <div style="flex:1;"><input type="number" step="0.1" class="ing-gr" placeholder="Gramos" value="${gramos}"></div>
+      <div style="flex:0.8; font-size:0.75rem; text-align:center;">
+        <input type="checkbox" class="ing-har" ${esHarina ? 'checked' : ''} style="width:auto; margin:0;"><br>Harina
+      </div>
+    `;
+    cont.appendChild(div);
+  }
+
+  async function guardarReceta() {
+    const filas = document.querySelectorAll('#ed-lista-ing .row');
+    const ings = [];
+    filas.forEach(f => {
+      const nom = f.querySelector('.ing-nom').value.trim();
+      const gr = f.querySelector('.ing-gr').value;
+      const har = f.querySelector('.ing-har').checked;
+      if (nom && gr) ings.push({ nombre: nom, gramos: Number(gr), esHarina: har });
+    });
+
+    const record = {
+      ID: document.getElementById('ed-id').value,
+      Nombre: document.getElementById('ed-nombre').value,
+      Version: document.getElementById('ed-version').value,
+      Rendimiento_Unidades: document.getElementById('ed-rendimiento').value,
+      Ingredientes_JSON: JSON.stringify(ings),
+      Metodo_Pasos: document.getElementById('ed-metodo').value,
+      Parametros_Proceso: document.getElementById('ed-parametros').value,
+      Notas_Prueba: document.getElementById('ed-notas').value
+    };
+
+    const idx = state.recetas.findIndex(r => r.ID === record.ID);
+    if (idx >= 0) state.recetas[idx] = record; else state.recetas.push(record);
+    localStorage.setItem('recetario_cache', JSON.stringify(state));
+
+    if (!API_URL.includes('PEGA_AQUI')) {
+      await fetch(API_URL, { method: 'POST', body: JSON.stringify({ action: 'save', sheet: 'Recetas', record }) });
+    }
+    alert('Receta guardada');
+    volverListado();
+    renderRecetas();
+  }
+
+  async function guardarInsumo() {
+    const record = {
+      ID: 'INS-' + Date.now(),
+      Insumo: document.getElementById('ins-nombre').value.trim(),
+      Marca: document.getElementById('ins-marca').value.trim(),
+      Proveedor: document.getElementById('ins-prov').value.trim(),
+      Gramos_Paquete: document.getElementById('ins-gramos').value,
+      Precio_Paquete: document.getElementById('ins-precio').value,
+      Pct_Grasa: document.getElementById('ins-grasa').value,
+      Pct_Proteina: document.getElementById('ins-prot').value,
+      Notas_Etiqueta: document.getElementById('ins-notas').value,
+      Activo: document.getElementById('ins-activo').value
+    };
+    if (!record.Insumo || !record.Precio_Paquete) return alert('Completá al menos Insumo y Precio.');
+    
+    state.insumos.push(record);
+    localStorage.setItem('recetario_cache', JSON.stringify(state));
+    if (!API_URL.includes('PEGA_AQUI')) {
+      await fetch(API_URL, { method: 'POST', body: JSON.stringify({ action: 'save', sheet: 'Insumos', record }) });
+    }
+    alert('Insumo guardado');
+    renderInsumos();
+  }
+
+  function renderInsumos() {
+    const cont = document.getElementById('lista-insumos');
+    cont.innerHTML = '';
+    state.insumos.forEach(i => {
+      const costoKg = Math.round((Number(i.Precio_Paquete) / Number(i.Gramos_Paquete || 1)) * 1000);
+      const div = document.createElement('div');
+      div.className = 'card';
+      div.innerHTML = `
+        <div style="display:flex; justify-content:space-between;">
+          <strong>${i.Insumo} - ${i.Marca}</strong>
+          <span class="badge">${i.Activo === 'SI' ? 'Activo' : 'Alt.'}</span>
+        </div>
+        <div style="font-size:0.8rem; color:var(--muted); margin-top:4px;">
+          ${i.Proveedor} • $${i.Precio_Paquete} x ${i.Gramos_Paquete}g ($${costoKg}/kg)
+        </div>
+        <div style="font-size:0.75rem; color:var(--accent); margin-top:4px;">
+          ${i.Pct_Grasa ? 'Grasa: ' + i.Pct_Grasa + '% ' : ''} ${i.Pct_Proteina ? 'Proteína: ' + i.Pct_Proteina + '% ' : ''} ${i.Notas_Etiqueta ? '• ' + i.Notas_Etiqueta : ''}
+        </div>
+      `;
+      cont.appendChild(div);
+    });
+  }
+</script>
+</body>
+</html>
