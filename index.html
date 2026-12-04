@@ -40,6 +40,9 @@
     .alert-box { background: rgba(245, 158, 11, 0.12); border-left: 4px solid var(--accent); padding: 10px 12px; border-radius: 6px; font-size: 0.85rem; margin-bottom: 12px; line-height: 1.4; }
     .warn-box { background: rgba(239, 68, 68, 0.12); border-left: 4px solid var(--warn); }
     .info-box { background: rgba(16, 185, 129, 0.1); border-left: 4px solid var(--ok); padding: 8px 10px; border-radius: 6px; font-size: 0.8rem; margin-bottom: 12px; color: var(--text); }
+    .scale-bar { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 10px; margin-bottom: 12px; }
+    .scale-bar label { font-size: 0.72rem; margin-bottom: 3px; }
+    .scale-bar input { margin-bottom: 0; padding: 7px 8px; font-weight: 700; color: var(--accent); text-align: center; }
     .stage-box { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-bottom: 12px; }
     .stage-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
     .stage-title { font-size: 0.85rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--accent); }
@@ -80,11 +83,27 @@
     <button class="btn btn-sec btn-sm" onclick="volverListado()" style="margin-bottom:10px;">← Volver</button>
     
     <div class="card">
-      <div style="display:flex; justify-content:space-between; align-items:center;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
         <h2 id="det-nombre" style="margin:0;"></h2>
         <span class="badge" id="det-version"></span>
       </div>
-      <p style="font-size:0.8rem; color:var(--muted); margin:6px 0 12px;">Tocá la cantidad de cualquier ingrediente pesable para escalar toda la receta.</p>
+
+      <div class="scale-bar">
+        <div style="font-size:0.75rem; color:var(--muted); margin-bottom:6px; font-weight:600;">⚖️ Escalado rápido (o tocá cualquier ingrediente):</div>
+        <div class="row" style="align-items:flex-end;">
+          <div>
+            <label>Unidades a hacer</label>
+            <input type="number" step="0.1" id="esc-unidades" onchange="escalarDesdeUnidades()">
+          </div>
+          <div>
+            <label>Harina total (g)</label>
+            <input type="number" step="1" id="esc-harina" onchange="escalarDesdeHarina()">
+          </div>
+          <div style="flex:0.7;">
+            <button type="button" class="btn btn-sec btn-sm" style="width:100%; height:35px;" onclick="resetearEscala()">Reset 1x</button>
+          </div>
+        </div>
+      </div>
 
       <label>Condición de Entorno / Altitud (Recordatorio Técnico):</label>
       <select id="sel-entorno" onchange="mostrarCriterioEntorno()">
@@ -160,7 +179,7 @@
 
       <div class="row" style="margin-bottom:14px;">
         <button class="btn btn-sec btn-sm" style="flex:1;" onclick="agregarBloqueExtra('resta')">+ Prefermento / Esponja</button>
-        <button class="btn btn-sec btn-sm" style="flex:1;" onclick="agregarBloqueExtra('suma')">+ Relleno / Almíbar</button>
+        <button class="btn btn-sec btn-sm" style="flex:1;" onclick="agregarBloqueExtra('suma')">+ Relleno / Packaging</button>
       </div>
 
       <label>Parámetros de Control (T° masa, tiempos fermentación, horno)</label>
@@ -195,7 +214,7 @@
           <select id="ins-unidad">
             <option value="g">g / ml</option>
             <option value="kg">kg / L</option>
-            <option value="un">un. (ej. 30 huevos)</option>
+            <option value="un">un. (ej. 30 huevos, 50 moldes)</option>
           </select>
         </div>
         <div style="flex:1.2;"><label>Precio paquete ($)</label><input type="number" id="ins-precio" placeholder="2500"></div>
@@ -223,6 +242,7 @@
   let state = { insumos: [], recetas: [], criterios: [] };
   let recetaActual = null;
   let factorEscala = 1;
+  let harinaBaseRecetaActual = 0;
 
   const CRITERIOS_DEFAULT = {
     reyes: "📍 Valle / Reyes (~1.250 m): Condición base estándar. Controlar humedad ambiente en días de lluvia (puede requerir 1-2% menos de agua).",
@@ -343,7 +363,8 @@
         const costoUnitario = Number(insumoDB.Precio_Paquete) / Number(insumoDB.Gramos_Paquete || 1);
         estadoCosto.total += costoUnitario * valEscalado;
       }
-      infoMarca = `<div style="font-size:0.75rem; color:var(--muted);">${insumoDB.Marca} (${insumoDB.Proveedor}) ${insumoDB.Pct_Grasa ? '• Grasa: '+insumoDB.Pct_Grasa+'%' : ''} ${insumoDB.Pct_Proteina ? '• Prot: '+insumoDB.Pct_Proteina+'%' : ''}</div>`;
+      const detalleProv = insumoDB.Proveedor ? ` (${insumoDB.Proveedor})` : '';
+      infoMarca = `<div style="font-size:0.75rem; color:var(--muted);">${insumoDB.Marca}${detalleProv} ${insumoDB.Pct_Grasa ? '• Grasa: '+insumoDB.Pct_Grasa+'%' : ''} ${insumoDB.Pct_Proteina ? '• Prot: '+insumoDB.Pct_Proteina+'%' : ''}</div>`;
       if (insumoDB.Pct_Grasa && Number(insumoDB.Pct_Grasa) < 80) {
         const msg = `⚠️ ${insumoDB.Insumo} (${insumoDB.Marca}) tiene ${insumoDB.Pct_Grasa}% de grasa: aporta mayor proporción de agua libre que una manteca estándar (82-84%).`;
         if (!estadoCosto.alertas.includes(msg)) estadoCosto.alertas.push(msg);
@@ -375,7 +396,6 @@
     const bloquesResta = data.bloques.filter(b => b.tipo === 'resta');
     const bloquesSuma = data.bloques.filter(b => b.tipo === 'suma');
 
-    // Calcular harina total real de la masa (incluyendo harina extra en prefermentos si la hubiera)
     const pesablesMasa = data.masa.filter(i => (i.unidad || 'g') === 'g' || (i.unidad || 'g') === 'kg');
     let totalHarina = pesablesMasa.filter(i => i.esHarina || /harina|almid[oó]n|f[eé]cula/i.test(i.nombre)).reduce((acc, i) => acc + Number(i.gramos), 0);
     bloquesResta.forEach(b => {
@@ -386,8 +406,8 @@
       });
     });
     if (!totalHarina) totalHarina = pesablesMasa[0] ? Number(pesablesMasa[0].gramos) : 100;
+    harinaBaseRecetaActual = totalHarina;
 
-    // Calcular totales reales combinados (Masa + Extras de prefermento) para balance técnico
     const totalesRealesMasa = {};
     data.masa.forEach(i => {
       if ((i.unidad || 'g') === 'g') {
@@ -491,10 +511,38 @@
       alertaBox.classList.add('hidden');
     }
 
-    const rendEscalado = Math.round((Number(recetaActual.Rendimiento_Unidades || 1) * factorEscala) * 10) / 10;
+    const rendBase = Number(recetaActual.Rendimiento_Unidades || 1);
+    const rendEscalado = Math.round((rendBase * factorEscala) * 10) / 10;
+    const harinaEscalada = Math.round((harinaBaseRecetaActual * factorEscala) * 10) / 10;
+
+    document.getElementById('esc-unidades').value = rendEscalado;
+    document.getElementById('esc-harina').value = harinaEscalada;
+
     document.getElementById('det-costo-total').innerText = '$' + Math.round(estadoCosto.total).toLocaleString('es-AR');
     document.getElementById('det-rendimiento').innerText = rendEscalado + ' un.';
     document.getElementById('det-costo-unit').innerText = '$' + Math.round(estadoCosto.total / (rendEscalado || 1)).toLocaleString('es-AR');
+  }
+
+  function escalarDesdeUnidades() {
+    const rendBase = Number(recetaActual.Rendimiento_Unidades || 1);
+    const nuevasUnidades = Number(document.getElementById('esc-unidades').value);
+    if (nuevasUnidades > 0 && rendBase > 0) {
+      factorEscala = nuevasUnidades / rendBase;
+      renderIngredientesDetalle();
+    }
+  }
+
+  function escalarDesdeHarina() {
+    const nuevaHarina = Number(document.getElementById('esc-harina').value);
+    if (nuevaHarina > 0 && harinaBaseRecetaActual > 0) {
+      factorEscala = nuevaHarina / harinaBaseRecetaActual;
+      renderIngredientesDetalle();
+    }
+  }
+
+  function resetearEscala() {
+    factorEscala = 1;
+    renderIngredientesDetalle();
   }
 
   function escalarPorCantidad(cantidadBase, nombre, unidad) {
@@ -681,8 +729,8 @@
     box.className = 'block-card extra-block';
     box.dataset.tipo = tipo;
 
-    const etiqueta = tipo === 'resta' ? 'Prefermento / Esponja (Resta o Extra)' : 'Relleno / Almíbar (Sub-preparación)';
-    const placeholderNombre = tipo === 'resta' ? 'Ej: Poolish / Esponja' : 'Ej: Crema Pastelera / Almíbar';
+    const etiqueta = tipo === 'resta' ? 'Prefermento / Esponja (Resta o Extra)' : 'Relleno / Packaging (Sub-preparación)';
+    const placeholderNombre = tipo === 'resta' ? 'Ej: Poolish / Esponja' : 'Ej: Crema Pastelera / Envoltura y Moldes';
 
     box.innerHTML = `
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
@@ -692,7 +740,7 @@
       <input type="text" class="blk-nombre" placeholder="${placeholderNombre}" value="${datos ? datos.nombre : ''}">
       <div id="${uid}"></div>
       ${tipo === 'resta' ? '<div class="live-preview"></div>' : ''}
-      <button type="button" class="btn btn-sec btn-sm" style="margin-bottom:8px;" onclick="agregarFilaIngrediente('${uid}', '', '', '${tipo}', 'g', 'resta')">+ Ingrediente</button>
+      <button type="button" class="btn btn-sec btn-sm" style="margin-bottom:8px;" onclick="agregarFilaIngrediente('${uid}', '', '', '${tipo}', 'g', 'resta')">+ Ingrediente / Ítem</button>
       <textarea class="blk-metodo" rows="2" placeholder="Paso a paso corto de esta etapa (opcional)...">${datos && datos.metodo ? datos.metodo : ''}</textarea>
     `;
     cont.appendChild(box);
@@ -787,19 +835,13 @@
         if (tipo === 'resta' && res.modoPrefermento === 'resta') {
           const enMasa = masa.find(m => m.nombre.toLowerCase() === res.nombre.toLowerCase());
           if (!enMasa) {
-            return alert(`⚠️ "${res.nombre}" está marcado como "Resta" en ${nombre || 'el prefermento'}, pero no está en la Masa Base.
-
-Si va directo al prefermento (como la levadura), cambiale el selector de al lado de "Resta" a "Extra".`);
+            return alert(`⚠️ "${res.nombre}" está marcado como "Resta" en ${nombre || 'el prefermento'}, pero no está en la Masa Base.\n\nSi va directo al prefermento (como la levadura), cambiale el selector de al lado de "Resta" a "Extra".`);
           }
           if (enMasa.unidad !== res.unidad) {
-            return alert(`⚠️ No coinciden las unidades de "${res.nombre}": en la Masa Base está en "${enMasa.unidad}" y en el prefermento está en "${res.unidad}".
-
-Hacelas coincidir antes de guardar.`);
+            return alert(`⚠️ No coinciden las unidades de "${res.nombre}": en la Masa Base está en "${enMasa.unidad}" y en el prefermento está en "${res.unidad}".\n\nHacelas coincidir antes de guardar.`);
           }
           if (res.gramos > enMasa.gramos) {
-            return alert(`⚠️ "${res.nombre}" tiene ${res.gramos} ${res.unidad} marcados como "Resta", pero en la Masa Base pusiste ${enMasa.gramos} ${enMasa.unidad}.
-
-Si son gramos adicionales (como el azúcar del poolish), cambiale el selector a "Extra".`);
+            return alert(`⚠️ "${res.nombre}" tiene ${res.gramos} ${res.unidad} marcados como "Resta", pero en la Masa Base pusiste ${enMasa.gramos} ${enMasa.unidad}.\n\nSi son gramos adicionales (como el azúcar del poolish), cambiale el selector a "Extra".`);
           }
         }
         if (tipo !== 'resta') delete res.modoPrefermento;
@@ -890,7 +932,7 @@ Si son gramos adicionales (como el azúcar del poolish), cambiale el selector a 
           <span class="badge">${i.Activo === 'SI' ? 'Activo' : 'Alt.'}</span>
         </div>
         <div style="font-size:0.8rem; color:var(--muted); margin-top:4px;">
-          ${i.Proveedor} • $${i.Precio_Paquete} x ${unidadTexto} (${costoRef})
+          ${i.Proveedor ? i.Proveedor + ' • ' : ''}$${i.Precio_Paquete} x ${unidadTexto} (${costoRef})
         </div>
         <div style="font-size:0.75rem; color:var(--accent); margin-top:4px;">
           ${i.Pct_Grasa ? 'Grasa: ' + i.Pct_Grasa + '% ' : ''} ${i.Pct_Proteina ? 'Proteína: ' + i.Pct_Proteina + '% ' : ''} ${notaLimpia ? '• ' + notaLimpia : ''}
